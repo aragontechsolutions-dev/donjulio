@@ -106,6 +106,16 @@ export default function EncargosAdmin() {
     } catch { /* toast del api */ } finally { setSaving(false); }
   };
 
+  const borrar = async (o: Encargo) => {
+    if (!confirm(`¿Borrar el encargo “${o.descripcion}”?`)) return;
+    try {
+      await api.del(`/admin/encargos/${o.id}`);
+      load();
+    } catch {
+      /* el toast con el motivo lo dispara el api client */
+    }
+  };
+
   const cambiarEstado = async (o: Encargo, status: string) => {
     await api.patch(`/admin/encargos/${o.id}`, { status }).catch(() => {});
     load();
@@ -261,6 +271,15 @@ export default function EncargosAdmin() {
                     Pagos: {o.depositos.map((d) => `${formatUYU(d.monto)}`).join(" + ")}
                   </span>
                 )}
+                {/* Al final y separado: es la acción que no tiene vuelta. Con
+                    una seña cobrada la API lo frena y explica por qué. */}
+                <button
+                  onClick={() => borrar(o)}
+                  className="ml-auto whitespace-nowrap rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50"
+                  title="Sólo si no tiene señas cobradas ni fue entregado"
+                >
+                  Borrar
+                </button>
               </div>
             </div>
           );

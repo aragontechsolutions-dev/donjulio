@@ -575,19 +575,26 @@ export default function InsumosAdmin() {
                     <td data-etiqueta="Costo" className="px-4 py-3 text-right tabular-nums">{formatUYU(i.costoUnitario)}</td>
                     <td data-etiqueta="Stock" className={`px-4 py-3 text-right font-semibold tabular-nums ${low ? "text-red-600" : "text-crust-800"}`}>{Number(i.stockActual)}</td>
                     <td data-etiqueta="Reorden" className="px-4 py-3 text-right tabular-nums text-crust-500">{Number(i.puntoReorden)}</td>
-                    <td data-acciones className="whitespace-nowrap px-4 py-3 text-center">
-                      <button onClick={() => abrirEntrada(i)} className="mr-2 rounded-lg bg-green-100 px-3 py-1 text-xs font-semibold text-green-700 hover:bg-green-200">+ Entrada</button>
-                      <button onClick={() => abrirAjuste(i)} className="mr-2 rounded-lg bg-crust-100 px-3 py-1 text-xs font-semibold text-crust-700 hover:bg-crust-200">Ajuste</button>
-                      <button onClick={() => verHistorial(i)} className="mr-2 rounded-lg border border-crust-200 px-3 py-1 text-xs font-medium text-crust-700 hover:bg-crust-100" title="Qué entró y qué salió">Movimientos</button>
-                      <button onClick={() => abrirEdicion(i)} className="mr-2 rounded-lg border border-crust-200 px-3 py-1 text-xs font-medium text-crust-700 hover:bg-crust-100">Editar</button>
-                      {i.activo === false ? (
-                        <button onClick={() => archivar(i, true)} className="rounded-lg border border-green-300 px-3 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Reactivar</button>
-                      ) : (
-                        <>
-                          <button onClick={() => archivar(i, false)} className="mr-2 rounded-lg border border-crust-200 px-3 py-1 text-xs font-medium text-crust-500 hover:bg-crust-100" title="Lo saca de la lista sin borrar su historial">Archivar</button>
-                          <button onClick={() => eliminar(i)} className="rounded-lg border border-red-200 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50" title="Sólo si todavía no tiene movimientos">Borrar</button>
-                        </>
-                      )}
+                    <td data-acciones className="px-4 py-3">
+                      {/* Seis acciones no entran en una línea en una tabla
+                          angosta ni en un teléfono. Se agrupan: lo del día a
+                          día primero, lo de la ficha después, y envuelven
+                          prolijo en vez de apilarse de a una. */}
+                      <div className="flex flex-wrap items-center justify-start gap-x-2 gap-y-1.5 sm:justify-end">
+                        <button onClick={() => abrirEntrada(i)} className="whitespace-nowrap rounded-lg bg-green-100 px-3 py-1.5 text-xs font-semibold text-green-700 hover:bg-green-200">+ Entrada</button>
+                        <button onClick={() => abrirAjuste(i)} className="whitespace-nowrap rounded-lg bg-crust-100 px-3 py-1.5 text-xs font-semibold text-crust-700 hover:bg-crust-200">Ajuste</button>
+                        <button onClick={() => verHistorial(i)} className="whitespace-nowrap rounded-lg border border-crust-200 px-3 py-1.5 text-xs font-medium text-crust-700 hover:bg-crust-100" title="Qué entró y qué salió">Movimientos</button>
+                        <span className="mx-0.5 hidden h-4 w-px bg-crust-200 sm:block" aria-hidden="true" />
+                        <button onClick={() => abrirEdicion(i)} className="whitespace-nowrap rounded-lg border border-crust-200 px-3 py-1.5 text-xs font-medium text-crust-700 hover:bg-crust-100">Editar</button>
+                        {i.activo === false ? (
+                          <button onClick={() => archivar(i, true)} className="whitespace-nowrap rounded-lg border border-green-300 px-3 py-1.5 text-xs font-medium text-green-700 hover:bg-green-50">Reactivar</button>
+                        ) : (
+                          <>
+                            <button onClick={() => archivar(i, false)} className="whitespace-nowrap rounded-lg border border-crust-200 px-3 py-1.5 text-xs font-medium text-crust-500 hover:bg-crust-100" title="Lo saca de la lista sin borrar su historial">Archivar</button>
+                            <button onClick={() => eliminar(i)} className="whitespace-nowrap rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50" title="Sólo si todavía no tiene movimientos">Borrar</button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

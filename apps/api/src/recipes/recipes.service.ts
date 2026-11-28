@@ -110,8 +110,51 @@ export class RecipesService {
     return receta;
   }
 
-  remove(id: string) {
-    return this.prisma.receta.delete({ where: { id } });
+  /**
+   * Borra una receta, sólo si no deja nada colgando.
+   *
+   * Una receta no es un dato suelto: le da el costo a un producto, puede ser
+   * ingrediente de otra, y las tandas ya producidas la referencian para
+   * explicar qué se usó. Borrarla en cualquiera de esos casos rompe algo que
+   * ya está escrito, así que se frena y se dice exactamente qué la retiene.
+   */
+  async remove(id: string) {
+    const receta = await this.prisma.receta.findUnique({
+      where: { id },
+      select: {
+        nombre: true,
+        producto: { select: { nombre: true } },
+        _count: { select: { ordenes: true, usadaEn: true } },
+      },
+    });
+    if (!receta) throw new NotFoundException("Receta no encontrada");
+
+    const motivos: string[] = [];
+    if (receta.producto) {
+      motivos.push(
+        `le da el costo a “${receta.producto.nombre}” (desasociala primero, desde Editar)`,
+      );
+    }
+    if (receta._count.usadaEn > 0) {
+      const n = receta._count.usadaEn;
+      motivos.push(`se usa como ingrediente en ${n} receta${n === 1 ? "" : "s"}`);
+    }
+    if (receta._count.ordenes > 0) {
+      const n = receta._count.ordenes;
+      motivos.push(
+        n === 1
+          ? "tiene una orden de producción que depende de ella"
+          : `tiene ${n} órdenes de producción que dependen de ella`,
+      );
+    }
+
+    if (motivos.length > 0) {
+      throw new BadRequestException(
+        `No se puede borrar “${receta.nombre}” porque ${motivos.join(", y ")}.`,
+      );
+    }
+    await this.prisma.receta.delete({ where: { id } });
+    return { ok: true, borrada: receta.nombre };
   }
 
   /**
