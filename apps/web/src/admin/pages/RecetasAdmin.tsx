@@ -5,13 +5,25 @@ import { showToast } from "../../lib/toast";
 import { formatUYU } from "../../lib/format";
 import Buscador, { type OpcionBuscador } from "../../lib/Buscador";
 
+interface IngredienteReceta {
+  insumoId: string | null;
+  subRecetaId: string | null;
+  cantidad: string;
+  unidad: string;
+}
 interface Receta {
   id: string;
   nombre: string;
   isSubRecipe: boolean;
   yieldQty: string;
   yieldUnit: string;
+  mermaPct: string;
+  manoObraCosto: string;
+  overheadCosto: string;
+  notas: string | null;
+  productoId: string | null;
   producto: { nombre: string } | null;
+  ingredientes: IngredienteReceta[];
 }
 interface Insumo { id: string; nombre: string; unidad: string }
 interface ProductoRef {
@@ -37,6 +49,9 @@ export default function RecetasAdmin() {
   const [productos, setProductos] = useState<ProductoRef[]>([]);
   const [cost, setCost] = useState<RecipeCost | null>(null);
   const [showForm, setShowForm] = useState(false);
+  /** Receta que se está editando. null = el formulario crea una nueva. */
+  const [editando, setEditando] = useState<Receta | null>(null);
+  const [guardando, setGuardando] = useState(false);
 
   const [form, setForm] = useState({
     nombre: "",
@@ -71,10 +86,17 @@ export default function RecetasAdmin() {
         id: p.id,
         nombre: p.nombre,
         detalle: formatUYU(p.precio),
-        bloqueado: p.esReventa || !!p.receta,
-        motivo: p.esReventa ? "es de reventa" : p.receta ? `ya tiene “${p.receta.nombre}”` : undefined,
+        // Al editar, el producto de esta misma receta no se bloquea: si no,
+        // abrir la receta para cambiar otra cosa mostraría su propio
+        // producto como "ya tiene receta" y no se podría guardar.
+        bloqueado: p.esReventa || (!!p.receta && p.receta.id !== editando?.id),
+        motivo: p.esReventa
+          ? "es de reventa"
+          : p.receta && p.receta.id !== editando?.id
+            ? `ya tiene “${p.receta.nombre}”`
+            : undefined,
       })),
-    [productos],
+    [productos, editando],
   );
 
   /** Insumos del stock y sub-recetas, en una sola lista agrupada. */
@@ -110,13 +132,60 @@ export default function RecetasAdmin() {
     return undefined;
   };
 
+  const FORM_VACIO = {
+    nombre: "", productoId: "", isSubRecipe: false, yieldQty: 1, yieldUnit: "UNIDAD",
+    mermaPct: 0, manoObraCosto: 0, overheadCosto: 0, notas: "",
+  };
+
+  const cerrarForm = () => {
+    setShowForm(false);
+    setEditando(null);
+    setForm(FORM_VACIO);
+    setIngs([{ ref: "", cantidad: 0, unidad: "KG" }]);
+  };
+
+  const nuevaReceta = () => {
+    setEditando(null);
+    setForm(FORM_VACIO);
+    setIngs([{ ref: "", cantidad: 0, unidad: "KG" }]);
+    setShowForm(true);
+  };
+
+  /** Carga una receta existente en el formulario. */
+  const editar = (r: Receta) => {
+    setEditando(r);
+    setForm({
+      nombre: r.nombre,
+      productoId: r.productoId ?? "",
+      isSubRecipe: r.isSubRecipe,
+      yieldQty: Number(r.yieldQty),
+      yieldUnit: r.yieldUnit,
+      mermaPct: Number(r.mermaPct),
+      manoObraCosto: Number(r.manoObraCosto),
+      overheadCosto: Number(r.overheadCosto),
+      notas: r.notas ?? "",
+    });
+    setIngs(
+      r.ingredientes.length
+        ? r.ingredientes.map((i) => ({
+            // La misma clave compuesta que usa el buscador de ingredientes.
+            ref: i.insumoId ? `insumo:${i.insumoId}` : `receta:${i.subRecetaId}`,
+            cantidad: Number(i.cantidad),
+            unidad: i.unidad,
+          }))
+        : [{ ref: "", cantidad: 0, unidad: "KG" }],
+    );
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const costear = async (id: string) => {
     setCost(null);
     const c = await api.get<RecipeCost>(`/admin/recetas/${id}/costeo`);
     setCost(c);
   };
 
-  const crear = async (e: React.FormEvent) => {
+  const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
     const ingredientes = ings
       .filter((i) => i.ref && i.cantidad > 0)
@@ -130,25 +199,32 @@ export default function RecetasAdmin() {
       showToast("error", "Agregá al menos un ingrediente con cantidad.");
       return;
     }
+    const cuerpo = {
+      nombre: form.nombre,
+      isSubRecipe: form.isSubRecipe,
+      yieldQty: Number(form.yieldQty),
+      yieldUnit: form.yieldUnit,
+      mermaPct: Number(form.mermaPct),
+      manoObraCosto: Number(form.manoObraCosto),
+      overheadCosto: Number(form.overheadCosto),
+      ...(form.productoId && !form.isSubRecipe ? { productoId: form.productoId } : {}),
+      ...(form.notas.trim() ? { notas: form.notas.trim() } : {}),
+      ingredientes,
+    };
+    setGuardando(true);
     try {
-      await api.post("/admin/recetas", {
-        nombre: form.nombre,
-        isSubRecipe: form.isSubRecipe,
-        yieldQty: Number(form.yieldQty),
-        yieldUnit: form.yieldUnit,
-        mermaPct: Number(form.mermaPct),
-        manoObraCosto: Number(form.manoObraCosto),
-        overheadCosto: Number(form.overheadCosto),
-        ...(form.productoId && !form.isSubRecipe ? { productoId: form.productoId } : {}),
-        ...(form.notas.trim() ? { notas: form.notas.trim() } : {}),
-        ingredientes,
-      });
-      setShowForm(false);
-      setForm({ nombre: "", productoId: "", isSubRecipe: false, yieldQty: 1, yieldUnit: "UNIDAD", mermaPct: 0, manoObraCosto: 0, overheadCosto: 0, notas: "" });
-      setIngs([{ ref: "", cantidad: 0, unidad: "KG" }]);
+      if (editando) await api.put(`/admin/recetas/${editando.id}`, cuerpo);
+      else await api.post("/admin/recetas", cuerpo);
+      // Si se estaba mirando el costeo de esta receta, se recalcula: los
+      // ingredientes cambiaron y el número de la derecha quedó viejo.
+      const recosteaId = editando && cost?.recetaId === editando.id ? editando.id : null;
+      cerrarForm();
       load();
+      if (recosteaId) costear(recosteaId);
     } catch {
       /* el toast de error lo dispara el api client */
+    } finally {
+      setGuardando(false);
     }
   };
 
@@ -156,13 +232,27 @@ export default function RecetasAdmin() {
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="font-display text-2xl font-bold text-crust-800">Recetas y costos</h1>
-        <button onClick={() => setShowForm(!showForm)} className="rounded-lg bg-dj-terracota px-4 py-2 text-sm font-semibold text-white hover:bg-dj-cobre">
+        <button
+          onClick={() => (showForm ? cerrarForm() : nuevaReceta())}
+          className="rounded-lg bg-dj-terracota px-4 py-2 text-sm font-semibold text-white hover:bg-dj-cobre"
+        >
           {showForm ? "Cancelar" : "+ Nueva receta"}
         </button>
       </div>
 
       {showForm && (
-        <form onSubmit={crear} className="mb-6 space-y-5 rounded-2xl border border-crust-100 bg-white p-5 shadow-sm">
+        <form onSubmit={guardar} className="mb-6 space-y-5 rounded-2xl border border-crust-100 bg-white p-5 shadow-sm">
+          {editando && (
+            <div className="-mx-5 -mt-5 mb-1 rounded-t-2xl border-b border-crust-100 bg-crust-50 px-5 py-3">
+              <p className="text-sm font-semibold text-crust-800">
+                Editando «{editando.nombre}»
+              </p>
+              <p className="mt-0.5 text-xs text-crust-500">
+                Al guardar se reemplazan los ingredientes por los de acá. Las tandas ya
+                producidas no cambian: quedaron costeadas con la receta de ese momento.
+              </p>
+            </div>
+          )}
           {/* 1. Qué es */}
           <div>
             <h3 className="mb-1 font-display text-lg font-semibold text-crust-800">1 · Qué preparás</h3>
@@ -289,8 +379,20 @@ export default function RecetasAdmin() {
             </div>
           </div>
 
-          <div className="border-t border-crust-100 pt-4">
-            <button className="rounded-lg bg-dj-terracota px-5 py-2.5 font-semibold text-white hover:bg-dj-cobre">Guardar receta</button>
+          <div className="flex items-center gap-2 border-t border-crust-100 pt-4">
+            <button
+              disabled={guardando}
+              className="rounded-lg bg-dj-terracota px-5 py-2.5 font-semibold text-white hover:bg-dj-cobre disabled:opacity-60"
+            >
+              {guardando ? "Guardando…" : editando ? "Guardar cambios" : "Guardar receta"}
+            </button>
+            <button
+              type="button"
+              onClick={cerrarForm}
+              className="rounded-lg border border-crust-200 px-4 py-2.5 text-sm font-medium text-crust-700 hover:bg-crust-100"
+            >
+              Cancelar
+            </button>
           </div>
         </form>
       )}
@@ -314,14 +416,19 @@ export default function RecetasAdmin() {
                     ) : r.isSubRecipe ? (
                       <span className="text-crust-400">—</span>
                     ) : (
-                      <span className="text-amber-600" title="Sin producto no se puede calcular el food cost">
+                      <button
+                        onClick={() => editar(r)}
+                        className="text-amber-600 underline decoration-dotted hover:text-amber-700"
+                        title="Sin producto no se puede calcular el food cost. Tocá para asociarlo."
+                      >
                         sin asociar
-                      </span>
+                      </button>
                     )}
                   </td>
                   <td data-etiqueta="Rendimiento" className="px-4 py-3 text-crust-500">{Number(r.yieldQty)} {r.yieldUnit}</td>
                   <td data-acciones className="px-4 py-3 text-right">
-                    <button onClick={() => costear(r.id)} className="rounded-lg bg-crust-100 px-3 py-1 text-xs font-semibold text-crust-700 hover:bg-crust-200">Costear</button>
+                    <button onClick={() => costear(r.id)} className="mr-2 rounded-lg bg-crust-100 px-3 py-1 text-xs font-semibold text-crust-700 hover:bg-crust-200">Costear</button>
+                    <button onClick={() => editar(r)} className="rounded-lg border border-crust-200 px-3 py-1 text-xs font-medium text-crust-700 hover:bg-crust-100">Editar</button>
                   </td>
                 </tr>
               ))}
