@@ -179,6 +179,20 @@ export default function RecetasAdmin() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const borrar = async (r: Receta) => {
+    if (!confirm(`¿Borrar la receta “${r.nombre}”?`)) return;
+    try {
+      await api.del(`/admin/recetas/${r.id}`);
+      // Si se estaba mirando su costeo, el panel de la derecha quedó hablando
+      // de algo que ya no existe.
+      if (cost?.recetaId === r.id) setCost(null);
+      if (editando?.id === r.id) cerrarForm();
+      load();
+    } catch {
+      /* el toast con el motivo lo dispara el api client */
+    }
+  };
+
   const costear = async (id: string) => {
     setCost(null);
     const c = await api.get<RecipeCost>(`/admin/recetas/${id}/costeo`);
@@ -397,7 +411,10 @@ export default function RecetasAdmin() {
         </form>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* La tabla usa todo el ancho hasta que hay un costeo que mostrar al
+          lado: con la mitad libre, la columna de acciones quedaba tan
+          angosta que los botones se apilaban. */}
+      <div className={`grid gap-6 ${cost ? "lg:grid-cols-2" : ""}`}>
         <div className="tabla-marco overflow-hidden rounded-2xl border border-crust-100 bg-white shadow-sm">
           <table className="tabla-cards w-full text-sm">
             <thead className="bg-crust-50 text-left text-crust-600">
@@ -426,9 +443,12 @@ export default function RecetasAdmin() {
                     )}
                   </td>
                   <td data-etiqueta="Rendimiento" className="px-4 py-3 text-crust-500">{Number(r.yieldQty)} {r.yieldUnit}</td>
-                  <td data-acciones className="px-4 py-3 text-right">
-                    <button onClick={() => costear(r.id)} className="mr-2 rounded-lg bg-crust-100 px-3 py-1 text-xs font-semibold text-crust-700 hover:bg-crust-200">Costear</button>
-                    <button onClick={() => editar(r)} className="rounded-lg border border-crust-200 px-3 py-1 text-xs font-medium text-crust-700 hover:bg-crust-100">Editar</button>
+                  <td data-acciones className="px-4 py-3">
+                    <div className="flex flex-wrap justify-start gap-2 sm:justify-end">
+                      <button onClick={() => costear(r.id)} className="whitespace-nowrap rounded-lg bg-crust-100 px-3 py-1.5 text-xs font-semibold text-crust-700 hover:bg-crust-200">Costear</button>
+                      <button onClick={() => editar(r)} className="whitespace-nowrap rounded-lg border border-crust-200 px-3 py-1.5 text-xs font-medium text-crust-700 hover:bg-crust-100">Editar</button>
+                      <button onClick={() => borrar(r)} className="whitespace-nowrap rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50" title="Sólo si no le da el costo a un producto ni se usó en producción">Borrar</button>
+                    </div>
                   </td>
                 </tr>
               ))}

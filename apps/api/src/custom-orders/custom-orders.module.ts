@@ -189,10 +189,35 @@ export class CustomOrdersService {
     return this.get(id);
   }
 
+  /**
+   * Borra un encargo que no llegó a nada.
+   *
+   * Con una seña cobrada no se borra: esa plata está en un movimiento de caja
+   * y el encargo es lo único que explica de dónde salió. Hacerlo desaparecer
+   * dejaría la caja con un ingreso sin razón, que es justo lo que después
+   * nadie puede reconstruir. Para eso está cancelarlo: queda el registro y
+   * la devolución se resuelve a mano.
+   */
   async remove(id: string) {
-    await this.get(id);
+    const encargo = await this.get(id);
+    const señas = encargo.depositos.length;
+
+    if (señas > 0) {
+      const cobrado = encargo.depositos.reduce((a, d) => a + num(d.monto), 0);
+      throw new BadRequestException(
+        `No se puede borrar el encargo de ${encargo.cliente?.nombre ?? "mostrador"}: ` +
+          `tiene ${señas} seña${señas === 1 ? "" : "s"} por $ ${round2(cobrado)} ya cobrada${señas === 1 ? "" : "s"}, ` +
+          "registrada en la caja. Cancelalo en vez de borrarlo y devolvé la seña por fuera.",
+      );
+    }
+    if (encargo.status === CustomOrderStatus.ENTREGADO) {
+      throw new BadRequestException(
+        "No se puede borrar un encargo ya entregado: es parte del historial de ventas.",
+      );
+    }
+
     await this.prisma.customOrder.delete({ where: { id } });
-    return { ok: true };
+    return { ok: true, borrado: encargo.descripcion };
   }
 }
 
