@@ -81,7 +81,13 @@ export class RecipesService {
         where: { id },
         data: {
           nombre: dto.nombre,
-          productoId: dto.productoId,
+          // `?? null` y no `dto.productoId` a secas: sin eso, desasociar la
+          // receta de su producto era imposible. Prisma ignora `undefined`,
+          // así que al mandar la receta sin producto el vínculo viejo
+          // quedaba intacto. Este PUT reemplaza la receta entera —también
+          // los ingredientes—, así que no mandar el producto significa que
+          // no tiene.
+          productoId: dto.productoId ?? null,
           isSubRecipe: dto.isSubRecipe ?? false,
           yieldQty: dto.yieldQty,
           yieldUnit: dto.yieldUnit,

@@ -57,27 +57,80 @@ for (const app of ["apps/web/src", "apps/pwa-mozo/src"]) {
   for (const f of archivos(join(raiz, app), [".ts", ".tsx"])) frontend += readFileSync(f, "utf8");
 }
 
-/** ¿Alguna llamada del panel coincide con esta ruta? */
-const usada = (ruta) => {
-  // /admin/caja/:id/movimientos → busca "/admin/caja/" y "movimientos"
-  const partes = ruta.split("/").filter(Boolean);
-  const fijas = partes.filter((p) => !p.startsWith(":"));
-  if (fijas.length === 0) return true;
-  // Primero el camino literal completo.
-  if (frontend.includes(ruta)) return true;
-  // Si tiene parámetros, basta con que aparezcan todos los tramos fijos
-  // en una misma llamada (plantilla con ${}).
-  const re = new RegExp(fijas.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\"'`\\n]*"));
-  return re.test(frontend);
+/**
+ * Dos preguntas distintas sobre una ruta:
+ *   1. ¿Aparece el camino en algún lado del panel o la PWA?
+ *   2. ¿Aparece llamado con **este** método?
+ *
+ * Hacen falta las dos. Mirar sólo el camino dejó pasar `PUT /admin/recetas/:id`
+ * —no había pantalla de edición, pero el panel pedía el costeo de la misma
+ * receta y el camino coincidía—. Mirar sólo el verbo da falsos positivos,
+ * porque no todo pasa por `api.get(...)`: hay `api.upload` para los archivos y
+ * `fetch` directo en las páginas públicas y en las descargas.
+ *
+ * Por eso se informan por separado: lo que no aparece de ninguna forma es
+ * sospechoso de verdad; lo que aparece con otro verbo hay que mirarlo a ojo.
+ */
+const VERBO = {
+  GET: ["get", "fetch"],
+  POST: ["post", "upload", "fetch"],
+  PATCH: ["patch", "fetch"],
+  PUT: ["put", "fetch"],
+  DELETE: ["del", "fetch"],
 };
 
-const sinUsar = rutas.filter((r) => !usada(r.ruta));
-const porArchivo = {};
-for (const r of sinUsar) (porArchivo[r.archivo] ??= []).push(`${r.metodo} ${r.ruta}`);
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Tramos fijos del camino, en orden, dentro de una misma llamada. */
+const caminoRe = (ruta) =>
+  ruta
+    .split("/")
+    .filter(Boolean)
+    .filter((p) => !p.startsWith(":"))
+    .map(esc)
+    .join("[^\"'`\\n]*");
+
+const apareceElCamino = (ruta) => {
+  const re = caminoRe(ruta);
+  return re === "" ? true : new RegExp(re).test(frontend);
+};
+
+const apareceConSuVerbo = (metodo, ruta) => {
+  const camino = caminoRe(ruta);
+  if (camino === "") return true;
+  return VERBO[metodo].some((v) =>
+    new RegExp(`\\b${v}\\s*(?:<[^>]*>)?\\s*\\(\\s*[^;]{0,80}?${camino}`).test(frontend),
+  );
+};
+
+const sinRastro = rutas.filter((r) => !apareceElCamino(r.ruta));
+const otroVerbo = rutas.filter(
+  (r) => apareceElCamino(r.ruta) && !apareceConSuVerbo(r.metodo, r.ruta),
+);
+
+const porArchivo = (lista) => {
+  const m = {};
+  for (const r of lista) (m[r.archivo] ??= []).push(`${r.metodo} ${r.ruta}`);
+  return m;
+};
+
+const imprimir = (titulo, lista, nota) => {
+  console.log(`\n${titulo}: ${lista.length}`);
+  if (nota && lista.length) console.log(`  ${nota}`);
+  for (const [f, rs] of Object.entries(porArchivo(lista)).sort()) {
+    console.log("\n" + f);
+    for (const r of rs) console.log("   " + r);
+  }
+};
 
 console.log(`Rutas en la API: ${rutas.length}`);
-console.log(`Sin ninguna llamada desde el panel ni la PWA: ${sinUsar.length}\n`);
-for (const [f, rs] of Object.entries(porArchivo).sort()) {
-  console.log(f);
-  for (const r of rs) console.log("   " + r);
-}
+imprimir(
+  "Sin rastro en el panel ni en la PWA",
+  sinRastro,
+  "Un webhook o un endpoint de configuración es esperable acá; una pantalla que falta, no.",
+);
+imprimir(
+  "El camino se usa, pero nunca con este método",
+  otroVerbo,
+  "Suele ser una acción sin botón: se lee el recurso pero no se edita ni se borra.",
+);
